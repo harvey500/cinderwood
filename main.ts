@@ -1,12 +1,11 @@
-// A working best-game-01 entry (Node 22, standard library only): the game is this directory's
-// game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
-// modules, no library and no network request), and the program hands it in. It copies game/ and
-// screenshots/ from beside this file to /output and writes /output/dossier.json, the summary the
-// judge reads, with the vendored make.fun library. A starting point, not a winner: Block Dodger, a
-// plain 2D canvas game where a paddle dodges falling blocks and catches coins, with a title screen,
-// score, lives and levels, game over and restart, flat colours and no sound. Build your own game
-// (any genre, any library you vendor under game/, or none), put your 3 or 4 PNG or JPEG screenshots
-// in screenshots/ (the first by name is the cover) and run it.
+// Cinderwood — a survival game for make.fun's "Make the best survival game" bounty.
+// The game lives in game/ beside this file: plain static files (game/index.html and its
+// ES modules, no library, no network request) that a desktop browser loads offline.
+// This entrypoint hands it in: it copies game/ and screenshots/ to the output directory
+// (MAKEFUN_OUTPUT_DIR, or /output in the grader) and writes dossier.json there, the
+// summary the judge reads, using the vendored make.fun library. The game itself is a
+// day/night survival loop — gather wood, stone, berries and fibre, build a campfire,
+// walls and torches, and survive the wolves that come out after dark until dawn on day 5.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -22,10 +21,29 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
+/** How many plain files a directory holds, at any depth (directories themselves not counted). */
+function countFiles(dir: string): number {
+  let n = 0;
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (e.isDirectory()) n += countFiles(join(dir, e.name));
+    else if (e.isFile()) n++;
+  }
+  return n;
+}
+
 mkdirSync(out, { recursive: true });
+
+// Cinderwood is judged on its screenshots as much as its code: a build with no
+// screenshots is a broken entry, not a quiet one. Refuse it here, loudly, instead of
+// handing in a dossier the scorer would refuse anyway.
+const shotsSrc = join(here, 'screenshots');
+if (!existsSync(shotsSrc) || countFiles(shotsSrc) === 0) {
+  throw new Error('Cinderwood: screenshots/ is missing or empty — the entry needs its gameplay screenshots');
+}
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+cpSync(shotsSrc, join(out, 'screenshots'), { recursive: true });
+console.log(`Cinderwood: copied ${countFiles(join(out, 'game'))} game files and ${countFiles(join(out, 'screenshots'))} screenshots to ${out}`);
 
 // The scorer's own caps (reference/gate.json): only text_max_bytes shapes the bytes; the others refuse an entry the
 // scorer would refuse (more than 4 screenshots or one over 256 KiB; more than 993 files in game/ or 48 MiB of game
@@ -43,6 +61,7 @@ try {
     join(out, 'dossier.json'),
     buildDossier(out, caps),
   );
+  console.log(`Cinderwood: dossier written to ${join(out, 'dossier.json')}`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path with the cap it is over, and exit 1. The
